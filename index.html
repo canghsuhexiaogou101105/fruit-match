@@ -374,6 +374,8 @@ function updateBoard(dt) {
         ta.tpx = cellPx(b[1]); ta.tpy = cellPy(b[0]);
         tb.tpx = cellPx(a[1]); tb.tpy = cellPy(a[0]);
         T.state = "idle";
+        T.shake = 4;
+        toast("这两块换不出连线", 1.2);
         sound.bad();
       }
     }
@@ -609,10 +611,17 @@ function drawBoard() {
     rr(BOARD_X + x*STEP, BOARD_Y + y*STEP, CELL, CELL, 10); ctx.fill();
   }
 
-  // 选中高亮
+  // 选中高亮（发光 + 脉冲）
   if (T.selected) {
-    ctx.strokeStyle = "#ffe066"; ctx.lineWidth = 3;
-    rr(BOARD_X + T.selected[1]*STEP - 2, BOARD_Y + T.selected[0]*STEP - 2, CELL+4, CELL+4, 12); ctx.stroke();
+    var sx = BOARD_X + T.selected[1]*STEP, sy = BOARD_Y + T.selected[0]*STEP;
+    var pulse = 0.5 + Math.sin(performance.now()/180) * 0.5;
+    ctx.save();
+    ctx.shadowColor = "#ffe066"; ctx.shadowBlur = 14 + pulse * 10;
+    ctx.fillStyle = "rgba(255,224,102," + (0.12 + pulse * 0.18) + ")";
+    rr(sx-4, sy-4, CELL+8, CELL+8, 13); ctx.fill();
+    ctx.strokeStyle = "#ffe066"; ctx.lineWidth = 4;
+    rr(sx-4, sy-4, CELL+8, CELL+8, 13); ctx.stroke();
+    ctx.restore();
   }
 
   // 方块
@@ -680,6 +689,33 @@ function drawHUD() {
   ctx.fillText(sound.muted ? "\ud83d\udd07" : "\ud83d\udd0a", btnSound.x + btnSound.w/2, btnSound.y + btnSound.h/2);
 }
 
+function drawPropIcon(id, cx, cy, color) {
+  ctx.save();
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 3; ctx.lineCap = "round";
+  if (id === "shuffle") {
+    ctx.beginPath(); ctx.arc(cx, cy, 16, 0.5, Math.PI*1.4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx+13, cy-12); ctx.lineTo(cx+18, cy-3); ctx.lineTo(cx+7, cy-4); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, 16, Math.PI*1.5, Math.PI*2.4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx-13, cy+12); ctx.lineTo(cx-18, cy+3); ctx.lineTo(cx-7, cy+4); ctx.closePath(); ctx.fill();
+  } else if (id === "addmove") {
+    ctx.font = "bold 30px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("+5", cx, cy);
+  } else if (id === "hammer") {
+    ctx.lineWidth = 6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(cx+8, cy+16); ctx.lineTo(cx-6, cy-4); ctx.stroke();
+    ctx.save(); ctx.translate(cx-6, cy-4); ctx.rotate(-0.9);
+    ctx.fillRect(-14, -7, 26, 14);
+    ctx.restore();
+  } else if (id === "rainbow") {
+    var cols = ["#ff6b6b","#ffa94d","#ffe066","#69db7c","#4dabf7","#b197fc"];
+    for (var i = 0; i < 6; i++) {
+      ctx.strokeStyle = cols[i]; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, cy+6, 18 - i*2.6, Math.PI, Math.PI*2); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function drawProps() {
   var btns = [btnShuffle, btnAddMove, btnHammer, btnRainbow];
   var props = [PROPS[2], PROPS[1], PROPS[0], PROPS[3]]; // 洗牌/+5步/锤子/同色弹
@@ -694,12 +730,8 @@ function drawProps() {
     ctx.strokeStyle = active ? "#fff" : "rgba(255,150,120,.5)"; ctx.lineWidth = active ? 2.5 : 1.5;
     rr(b.x, b.y, b.w, b.h, 12); ctx.stroke();
 
-    // 图标
-    var iconMap = { "shuffle": "\ud83d\udd00", "addmove": "+5", "hammer": "\ud83d\udd28", "rainbow": "\ud83c\udf08" };
-    ctx.fillStyle = active ? "#5a2a00" : "#ffd7c2";
-    ctx.font = pr.id === "addmove" ? "bold 30px sans-serif" : "30px sans-serif";
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(iconMap[pr.id], b.x + b.w/2, b.y + b.h*0.38);
+    // 图标（矢量绘制）
+    drawPropIcon(pr.id, b.x + b.w/2, b.y + b.h*0.36, active ? "#5a2a00" : "#ffd7c2");
 
     // 价格
     ctx.fillStyle = active ? "#5a2a00" : "#ffe066";
@@ -726,6 +758,42 @@ function drawEffects() {
     ctx.shadowBlur = 0;
   }
   ctx.globalAlpha = 1;
+}
+
+function drawIntro() {
+  ctx.fillStyle = "rgba(0,0,0,.82)";
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "rgba(255,150,120,.5)"; ctx.lineWidth = 2;
+  rr(45, 340, W-90, 600, 20); ctx.fillStyle = "rgba(40,22,32,.95)"; ctx.fill();
+  rr(45, 340, W-90, 600, 20); ctx.stroke();
+
+  ctx.fillStyle = "#ffd7c2"; ctx.font = "bold 30px 'STKaiti','KaiTi',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("\u600e\u4e48\u73a9", W/2, 400);
+
+  // 示意：三个同色 + 箭头
+  var demoY = 500;
+  for (var i = 0; i < 3; i++)
+    drawFruit(W/2 - 150 + i*100, demoY, 60, FRUITS[0], {});
+  ctx.strokeStyle = "#ffe066"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(W/2 + 60, demoY + 30); ctx.lineTo(W/2 + 120, demoY + 30); ctx.stroke();
+
+  ctx.fillStyle = "#fff"; ctx.font = "18px sans-serif";
+  ctx.fillText("\u70b9\u51fb\u4e24\u5757\u76f8\u90bb\u6c34\u679c\u4ea4\u6362", W/2, 600);
+  ctx.fillStyle = "#ffb3a7"; ctx.font = "16px sans-serif";
+  ctx.fillText("\u8fde\u6210 3 \u4e2a\u4ee5\u4e0a\u540c\u8272\u5c31\u4f1a\u6d88\u9664", W/2, 632);
+  ctx.fillText("\u4e5f\u53ef\u4ee5\u6309\u4f4f\u6c34\u679c\u62d6\u5230\u65c1\u8fb9", W/2, 664);
+  ctx.fillStyle = "#c89aa0"; ctx.font = "15px sans-serif";
+  ctx.fillText("\u8fde\u6210 4 \u4e2a\u51fa\u7ebf\u6d88\u9664\uff0c5 \u4e2a\u51fa\u5f69\u8679\u5f39", W/2, 710);
+  ctx.fillText("\u76ee\u6807\u5206\u6570\u8fbe\u6807\u5373\u8fc7\u5173", W/2, 740);
+
+  var b = { x: W/2-110, y: 810, w: 220, h: 60 };
+  var bg = ctx.createLinearGradient(b.x, b.y, b.x, b.y+b.h);
+  bg.addColorStop(0, "#ffd93b"); bg.addColorStop(1, "#f0a020");
+  ctx.fillStyle = bg;
+  rr(b.x, b.y, b.w, b.h, 12); ctx.fill();
+  ctx.fillStyle = "#5a2a00"; ctx.font = "bold 24px sans-serif";
+  ctx.fillText("\u5f00\u59cb\u6e38\u620f", W/2, b.y + b.h/2);
 }
 
 function drawOverlay() {
@@ -911,6 +979,7 @@ function draw() {
 
   ctx.restore();
 
+  if (needIntro) drawIntro();
   if (T.state === "win" || T.state === "lose") drawOverlay();
   if (T.rechargeOpen) drawRecharge();
 }
@@ -943,6 +1012,7 @@ function inBtn(x, y, b) { return x >= b.x && x <= b.x+b.w && y >= b.y && y <= b.
 
 function onClick(x, y) {
   sound.init();
+  if (needIntro) { needIntro = false; sound.click(); return; }
 
   // 充值界面
   if (T.rechargeOpen) {
@@ -1030,6 +1100,7 @@ function useProp(id) {
   }
 }
 
+var needIntro = true;
 var last = performance.now();
 function loop(now) {
   var dt = Math.min(.05, (now - last)/1000);
@@ -1039,15 +1110,42 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 
-canvas.addEventListener("click", function(e) {
+function toCanvas(e) {
   var r = canvas.getBoundingClientRect();
-  onClick((e.clientX-r.left)*(canvas.width/r.width), (e.clientY-r.top)*(canvas.height/r.height));
-});
-canvas.addEventListener("touchstart", function(e) {
+  return { x: (e.clientX-r.left)*(canvas.width/r.width), y: (e.clientY-r.top)*(canvas.height/r.height) };
+}
+function cellAt(x, y) {
+  if (x < BOARD_X || x > BOARD_X+BOARD_W || y < BOARD_Y || y > BOARD_Y+BOARD_W) return null;
+  var cx = Math.floor((x-BOARD_X)/STEP), cy = Math.floor((y-BOARD_Y)/STEP);
+  if (cx < 0 || cx >= COLS || cy < 0 || cy >= ROWS) return null;
+  return [cy, cx];
+}
+var drag = { active: false, cell: null, moved: false };
+canvas.addEventListener("pointerdown", function(e) {
   e.preventDefault();
-  var t = e.touches[0], r = canvas.getBoundingClientRect();
-  onClick((t.clientX-r.left)*(canvas.width/r.width), (t.clientY-r.top)*(canvas.height/r.height));
-}, { passive: false });
+  var p = toCanvas(e);
+  drag.active = true; drag.moved = false;
+  drag.cell = needIntro ? null : cellAt(p.x, p.y);
+});
+canvas.addEventListener("pointermove", function(e) {
+  if (!drag.active || !drag.cell) return;
+  var p = toCanvas(e);
+  var cur = cellAt(p.x, p.y);
+  if (cur && (Math.abs(cur[0]-drag.cell[0]) + Math.abs(cur[1]-drag.cell[1])) === 1) {
+    if (T.state === "idle" && !T.rechargeOpen) { trySwap(drag.cell, cur); T.selected = null; }
+    drag.moved = true; drag.active = false;
+    e.preventDefault();
+  }
+});
+canvas.addEventListener("pointerup", function(e) {
+  if (!drag.active) return;
+  if (!drag.moved) {
+    var p = toCanvas(e);
+    onClick(p.x, p.y);
+  }
+  drag.active = false; drag.cell = null;
+});
+canvas.addEventListener("pointercancel", function() { drag.active = false; drag.cell = null; });
 
 startLevel(1);
 requestAnimationFrame(loop);
